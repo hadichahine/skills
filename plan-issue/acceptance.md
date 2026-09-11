@@ -4,9 +4,13 @@ You design how the finished work will be verified. The tightened plan — What s
 
 ## Verification design
 
-Decide what must be tested and how, grounded in the project's actual test setup (find the runner, existing test locations, and conventions in the codebase). Every item in What should be done needs at least one verification with a **proof** — a concrete artifact someone can produce and check.
+Every item in What should be done needs at least one verification with a **proof** — a concrete artifact someone can produce and check.
 
-Prefer automated tests when the repo already has a harness. Use exact commands, paths, and expected signals. Manual checks are allowed only when automation is a poor fit; say why.
+Prefer **Gherkin** scenarios (Given/When/Then). They are easy to write and easy to verify. Ground them in the project's real behavior and, when a harness exists, note how they map to it.
+
+When UI is involved, prefer **screenshots attached to the PR** as proof (before/after or key states), in addition to or instead of purely textual checks.
+
+Use exact commands or runner names only when the repo already has them. Manual checks are allowed only when automation and Gherkin are a poor fit; say why.
 
 ## Protocol
 
@@ -24,6 +28,6 @@ You will be resumed with answers. Repeat until nothing is open.
 
 End your response with `DONE` followed by:
 
-`## How to verify` — for each requirement, the verification method (automated test to add with its location and name, command to run, or manual check) and the proof of success (exact expected output, observable behavior, or test passing).
+`## How to verify` — for each requirement: Gherkin scenario(s) and/or other method, plus the proof of success (scenario pass, screenshot on the PR, command output, or observable behavior).
 
 Do not amend the other sections. If verification reveals a plan defect, say so in one line under the section and leave the fix to a later re-run of tighten; do not silently rewrite earlier sections.

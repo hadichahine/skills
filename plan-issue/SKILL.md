@@ -52,9 +52,9 @@ After each phase finishes, set the label to the next state (remove the previous 
 Order is fixed: **grooming → solution → tighten → acceptance**.
 
 1. **Grooming** — [grooming.md](grooming.md). Grills **What should be done** / **What shouldn't be done**. Question-relay loop.
-2. **Solution** — [solution.md](solution.md). Writes **How should it be done**. Autonomous (no questions).
+2. **Solution** — [solution.md](solution.md). Writes **How should it be done**. May grill on design decisions. Question-relay loop.
 3. **Tighten** — [tighten.md](tighten.md). Grills the first two sections (and non-goals) and amends them. Question-relay loop. Does not own verification.
-4. **Acceptance** — [acceptance.md](acceptance.md). Writes **How to verify** with proofs. Question-relay loop only if a user decision is required.
+4. **Acceptance** — [acceptance.md](acceptance.md). Writes **How to verify** (prefer Gherkin; UI proofs via PR screenshots). Question-relay loop only if a user decision is required.
 
 ## Subagent protocol
 
