@@ -34,6 +34,7 @@ Parse `owner/repo` and the issue number from a URL; otherwise use the current re
 - The deliverable is a PR that closes the issue. Do not stop at a local commit.
 - Do not expand scope beyond the issue.
 - Use `gh` for all GitHub work.
+- Internet access is required (not sandboxed). The sandbox cannot access GitHub.
 - Never skip hooks or rewrite history.
 - When AWS is required, use only the profile in the repo-root `.aws-profile` file. Read that file, trim whitespace, set `AWS_PROFILE` to that value (and pass `--profile` only with that value). Do not use `default`, the caller’s existing `AWS_PROFILE`, `~/.aws/credentials` default, or any other profile. If `.aws-profile` is missing, empty, or contains more than one profile name, stop. Do not invent or fall back.
 

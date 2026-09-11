@@ -11,6 +11,7 @@ when im in a feature branch (anything that is formatted according to the work-on
 ## Hard rules
 
 - Use `gh` for all GitHub work.
+- Internet access is required (not sandboxed). The sandbox cannot access GitHub.
 - Never force push. Never skip hooks. Never delete the remote branch.
 - Stay on the current branch unless the related PR is `MERGED` or `CLOSED`.
 - Do not use extra skills unless instructed.

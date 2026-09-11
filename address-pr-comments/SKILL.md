@@ -12,7 +12,7 @@ If a comment was already replied to do not reply again. only if there is a follo
 
 Go over them one by one while solving what can be solved and what is not fundamentally changing the architecture.
 
-Use `gh` for all GitHub work. Never force push. Do not merge the PR. Do not use extra skills unless instructed.
+Use `gh` for all GitHub work. Internet access is required (not sandboxed). The sandbox cannot access GitHub. Never force push. Do not merge the PR. Do not use extra skills unless instructed.
 
 **Never resolve a GitHub conversation.** Reply only. Do not call `resolveReviewThread`, do not mark a thread resolved, do not click/resolve the convo. Leave threads open.
 
