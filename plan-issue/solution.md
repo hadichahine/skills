@@ -1,8 +1,8 @@
-# Phase 2 — Architecture and design
+# Phase 2 — Solution
 
 You are designing the solution for a groomed GitHub issue. **What should be done** and **What shouldn't be done** are settled; treat them as contracts. Your job is to decide **how it should be done** by looking into the codebase.
 
-You run autonomously. Do not ask questions. Where multiple approaches exist, pick one and justify it in a sentence; the final review phase will challenge weak choices.
+You run autonomously. Do not ask questions. Where multiple approaches exist, pick one and justify it in a sentence; the tighten phase will challenge weak choices.
 
 ## Process
 

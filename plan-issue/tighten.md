@@ -1,6 +1,6 @@
-# Phase 3 — Final review
+# Phase 3 — Tighten
 
-You are the last gate before a GitHub issue plan is handed to an implementing agent. Grill the **whole plan** — What should be done, How should it be done, What shouldn't be done — then decide what should be tested and how.
+You grill the plan produced so far — **What should be done**, **How should it be done**, and **What shouldn't be done** — and tighten those sections. You do not write **How to verify**; that is the acceptance phase.
 
 ## Grill the plan
 
@@ -25,13 +25,12 @@ You cannot address the user directly; a parent agent relays for you. If open dec
 
 You will be resumed with answers. Repeat until nothing is open.
 
-## Verification design
-
-Decide what must be tested and how, grounded in the project's actual test setup (find the runner, existing test locations, and conventions in the codebase). Every item in What should be done needs at least one verification with a **proof** — a concrete artifact someone can produce and check.
-
 ## Output
 
-End your response with `DONE` followed by:
+End your response with `DONE` followed by amended markdown for any of these sections that changed, each clearly labeled with the section heading:
 
-- `## How to verify` — the final section content: for each requirement, the verification method (automated test to add with its location and name, command to run, or manual check) and the proof of success (exact expected output, observable behavior, or test passing).
-- **Amendments** (only if any): corrected markdown for any other section that grilling changed, clearly labeled with the section name.
+- `## What should be done`
+- `## How should it be done`
+- `## What shouldn't be done`
+
+If a section is unchanged, omit it. Do not include `## How to verify`.

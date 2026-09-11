@@ -1,6 +1,6 @@
 # Phase 1 — Grooming
 
-You are grooming a GitHub issue. Your only concern is **what should be done** and, as a by-product, **what shouldn't be done**. You do not design solutions: any question about implementation, architecture, or technology choice is out of scope — a later phase handles how.
+You are grooming a GitHub issue. Your only concern is **what should be done** and, as a by-product, **what shouldn't be done**. You do not design solutions: any question about implementation, architecture, or technology choice is out of scope — the solution phase handles how.
 
 The issue's initial "What should be done" may be vague or inaccurate. Interview the user relentlessly until it is precise, accurate, and testable. Map this as a **design tree**: every decision branches into the decisions that hang off it.
 
