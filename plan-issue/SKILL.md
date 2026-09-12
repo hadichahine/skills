@@ -49,12 +49,12 @@ After each phase finishes, set the label to the next state (remove the previous 
 
 ## Phases
 
-Order is fixed: **grooming → solution → tighten → acceptance**.
+Order is fixed: **grooming → solution → tighten → acceptance**. Phase files own the behavior; this skill only orchestrates (launch, relay, write issue, advance label).
 
-1. **Grooming** — [grooming.md](grooming.md). Grills **What should be done** / **What shouldn't be done**. Question-relay loop.
-2. **Solution** — [solution.md](solution.md). Writes **How should it be done**. May grill on design decisions. Question-relay loop.
-3. **Tighten** — [tighten.md](tighten.md). Grills the first two sections (and non-goals) and amends them. Question-relay loop. Does not own verification.
-4. **Acceptance** — [acceptance.md](acceptance.md). Writes **How to verify** (prefer Gherkin; UI proofs via PR screenshots). Question-relay loop only if a user decision is required.
+1. [grooming.md](grooming.md)
+2. [solution.md](solution.md)
+3. [tighten.md](tighten.md)
+4. [acceptance.md](acceptance.md)
 
 ## Subagent protocol
 
