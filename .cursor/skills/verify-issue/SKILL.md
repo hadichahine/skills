@@ -24,6 +24,7 @@ Parse `owner/repo` and the number from a URL; otherwise use the current repo.
 ## Hard rules
 
 - Don't use any extra skills unless instructed.
+- Do not run lint. Not as a scenario and not as a preamble check, even if How to verify names it.
 - Do not invent tests. Only what `## How to verify` names (Gherkin, named commands, named proofs). Other issue sections are context for operating the app, not extra cases.
 - Do not edit the issue body, the PR body, labels, or product files. Do not merge. Do not close the issue. Do not commit evidence to the branch.
 - never force push ever. Never skip hooks.
@@ -48,7 +49,7 @@ If the heading is missing or the section is empty, stop. Acceptance has not been
 
 Follow the preamble's setup (which apps, unpacked extension, sign-in). Always against a locally running app — see Local run. Do not use deployed admin/public URLs when local ones exist.
 
-If it names a test runner, run those commands. If it says there is no runner, walk the scenarios yourself. Repo checks (typecheck, lint) are extra proofs, not a substitute for the scenarios.
+If it names a test runner, run those commands. If it says there is no runner, walk the scenarios yourself. Named typecheck or other repo checks are extra proofs, not a substitute for the scenarios. Do not run lint, even if How to verify names it.
 
 ## Evidence
 
@@ -187,7 +188,7 @@ Use those local URLs for every scenario. Rewrite preamble production URLs (admin
 
 ### 5. Run each scenario in a subagent
 
-Repo checks from the preamble (typecheck, lint, named runners): one subagent for that bundle.
+Repo checks from the preamble (typecheck, named runners — never lint): one subagent for that bundle. Skip any lint command.
 
 Every `Scenario:` is its own subagent (Task tool, `generalPurpose`). Sequential, How to verify order. Do not parallelize. The parent does not perform the scenario.
 
