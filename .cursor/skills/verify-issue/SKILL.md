@@ -88,7 +88,7 @@ Each scenario is **PASS**, **FAIL**, or **BLOCKED**.
 
 - **PASS** — every Then held, named proof attached
 - **FAIL** — you ran it; a Then did not hold. Attach what you saw
-- **BLOCKED** — you could not perform it (no credentials, agent browser cannot open a Chrome extension context menu, missing env). Say what is missing. Do not skip silently
+- **BLOCKED** — could not perform it yet. Research how to unblock (see Unblock) before keeping BLOCKED. Do not skip silently.
 
 The parent relays leftover state into the next scenario prompt when a Given continues from an earlier Then (e.g. Send, then picker). When the next Given needs a clean start, clear what the previous test left (see Between runs).
 
@@ -117,7 +117,7 @@ Verify:
 - [ ] 2. PR from the issue (must be open, not draft)
 - [ ] 3. Discover how to run locally (subagent)
 - [ ] 4. Start locally and health-check
-- [ ] 5. One subagent per scenario; clear state when the next case needs a clean start
+- [ ] 5. One subagent per scenario; unblock with the user when needed; clear state when the next case needs a clean start
 - [ ] 6. Comment results on the PR
 - [ ] 7. Report
 ```
@@ -206,7 +206,19 @@ The subagent ends with `DONE` followed by:
 - Left in the app: <bag, form, pick, test rows — or none>
 ```
 
-If the subagent does not return `DONE`, mark that scenario BLOCKED. Do not stop the whole run on one FAIL; finish what you can. If a failed Given makes later scenarios unrunnable, mark those BLOCKED without launching them.
+If the subagent does not return `DONE`, treat it as BLOCKED and Unblock.
+
+#### Unblock
+
+When a scenario is BLOCKED, do not leave it blocked yet. Find how to make that Given/When possible: the subagent Notes, How to verify preamble, README, and the repo.
+
+- **Agent can unblock** (start a missing local URL, reuse a terminal, sign in with env already in the repo) → do that, then re-launch the same scenario subagent.
+- **User can unblock** (host Chrome, load unpacked extension, OS/notification permission, log into a source site, a secret not in the repo) → stop and ask. Give numbered steps only they can do. Wait. When they say it is done, re-launch that scenario. Do not continue to the next scenario while waiting.
+- **Not unblockable that way** (would need product code changes, or no user step would make the scenario executable here) → keep BLOCKED with the reason. Do not ask for theater.
+
+Do not invent credentials. Do not change product code to unblock. If the same blocker remains after one user attempt, keep BLOCKED.
+
+Do not stop the whole run on one FAIL. If a failed or still-BLOCKED Given makes later scenarios unrunnable, Unblock those too if they are the same missing setup; otherwise mark them BLOCKED without launching them.
 
 #### Between runs
 
