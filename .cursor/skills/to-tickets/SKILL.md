@@ -14,19 +14,21 @@ Do not implement. The deliverable is the child issues, not code.
 
 Require an issue number (current repo) or a GitHub issue URL. If neither is given, stop and ask. Do not infer a parent from chat history, open issues, or branch names.
 
+Optional volume threshold **T** (positive integer, files per child). Default **20**. Parse from this invocation only (`/to-tickets 12 15`, `--threshold 15`, "threshold 15"). If omitted or not a positive integer, T = 20. Do not guess T from chat history.
+
 Use `gh` for all GitHub work. Internet access is required (not sandboxed).
 
 ## Granularity
 
 Agents can implement large features. **Do not split because the work looks big to write.** Split because a large change is hard to **verify** and hard to **finish**.
 
-The unit is **one independently demoable behavior** that lands at **volume ≤ M (≤30 files)**. Not a layer. Not an atomic edit. Merge small related demos until that cap.
+The unit is **one independently demoable behavior** that lands at **volume ≤ T files**. Not a layer. Not an atomic edit. Merge small related demos until that cap.
 
 Exploration, scoring, and *how many* tickets come from the estimate subagent ([estimate.md](estimate.md)). Honor its **Tickets** count. Draft those slices here.
 
-**Target child:** volume ≤ M, a coherent demo. Prefer merge when the estimate says `none`.
+**Target child:** volume ≤ T, a coherent demo. Prefer merge when the estimate says `none`.
 
-**Never split by layer** (schema, then API, then UI). If one behavior is over M, thin the demo path. A ticket that cannot be demoed until a sibling lands is a horizontal slice — merge it or give it a real blocker and a demo of its own.
+**Never split by layer** (schema, then API, then UI). If one behavior is over T, thin the demo path. A ticket that cannot be demoed until a sibling lands is a horizontal slice — merge it or give it a real blocker and a demo of its own.
 
 **Refactoring is not its own ticket.** Do it piece-meal in the slice that needs the new or changed behavior.
 
@@ -41,7 +43,7 @@ Run exploration as a subagent (Task tool, `generalPurpose`). It cannot talk to t
 - On `QUESTIONS`: present the round verbatim (❓/➡️), collect answers, resume the same subagent with the answers.
 - On `DONE`: take the Change surface / Demos / Decomposition block as the scorecard. Do not re-score it yourself.
 
-Every prompt must include: the repo's full path, the issue number and URL, the current issue body, the issue comments, and the instruction to first read [estimate.md](estimate.md) and follow it exactly.
+Every prompt must include: the repo's full path, the issue number and URL, the current issue body, the issue comments, **T**, and the instruction to first read [estimate.md](estimate.md) and follow it exactly. Use T as the finish-line cap.
 
 If Decomposition is **none**, stop. Tell the user to implement the parent. Do not invent a breakdown.
 
@@ -138,7 +140,7 @@ flowchart TD
 
 The ticket with no incoming arrows can start immediately. Keep the graph as wide as the real blockers allow — do not linearize independent slices.
 
-Show the estimate scorecard first (parent table, ticket count, why). Then a numbered list with **exactly** that many tickets (or the named residual paths). For each ticket:
+Show the estimate scorecard first (parent table, **T**, ticket count, why). Then a numbered list with **exactly** that many tickets (or the named residual paths). For each ticket:
 
 - **Title**
 - **Blocked by:** none, or proposed numbers

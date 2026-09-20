@@ -4,6 +4,8 @@ You explore the repo and score the parent issue. You do not draft tickets, quiz 
 
 You cannot address the user directly; a parent agent relays if you must ask.
 
+**T** is the file-count cap for one ticket, passed in by the parent agent. If missing or not a positive integer, T = 20.
+
 ## Process
 
 1. Read the parent body and comments. List candidate **demos**: independently shippable, independently verifiable behaviors (from What should be done + How to verify groups). A Given/When/Then group that is a variant of the same behavior is one demo, not two.
@@ -29,7 +31,7 @@ Do not treat agent coding capacity as a criterion. Large is fine if it still ver
 
 ## Scale
 
-Band every measurement. Order: XS < S < M < L < XL. **M is the finish-line cap** for one ticket.
+Band every measurement. Order: XS < S < M < L < XL. Bands are diagnostic. **T is the finish-line cap** for one ticket (passed in by the parent agent; default 20 files). Do not treat band M as the cap unless T happens to match.
 
 ### Volume (files)
 
@@ -75,15 +77,15 @@ Band every measurement. Order: XS < S < M < L < XL. **M is the finish-line cap**
 
 ## How much to decompose
 
-**Target child:** volume ≤ M (≤30 files), a coherent demo (one behavior, or tightly related variants). Prefer fan-out ≤ S. Never split by layer to hit the target — thin the demo path or use expand–contract.
+**Target child:** volume ≤ T files, a coherent demo (one behavior, or tightly related variants). Prefer fan-out ≤ S. Never split by layer to hit the target — thin the demo path or use expand–contract.
 
 **Wide mechanical** = one rename/retype whose blast radius is the fan-out (cannot land green inside a behavior slice).
 
 Ticket count:
 
 1. If wide mechanical: `1 expand + ceil(fan-out / 25) migrate batches + 1 contract`.
-2. Else, **thin** any single demo with volume > 30 into `max(2, ceil(volume / 25))` distinct vertical paths. If you cannot name that many paths, use the paths you can and set `residual`.
-3. **Pack** the remaining demos/paths into the **fewest** groups whose combined volume is still ≤ 30. Merge by default; do not keep two small related demos as two tickets.
+2. Else, **thin** any single demo with volume > T into `max(2, ceil(volume / T))` distinct vertical paths. If you cannot name that many paths, use the paths you can and set `residual`.
+3. **Pack** the remaining demos/paths into the **fewest** groups whose combined volume is still ≤ T. Merge by default; do not keep two small related demos as two tickets.
 4. `parent tickets` = number of groups. If that is **1**, decompose = **none** (implement the parent).
 
 Do not invent tickets to satisfy `ceil` when no path exists.
@@ -115,6 +117,7 @@ Otherwise end with `DONE` followed by exactly this:
 
 ## Decomposition
 
+- **T:** N files
 - **Tickets:** N (or none — implement parent)
 - **Why:** formula in one or two lines
 - **Residual:** none | leftover volume band and why paths ran out
