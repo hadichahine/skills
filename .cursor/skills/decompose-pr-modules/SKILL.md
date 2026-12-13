@@ -1,6 +1,6 @@
 ---
 name: decompose-pr-modules
-description: Read a GitHub PR and propose how to decompose its new change into pnpm workspace packages, considering the whole repo and the closing issue. Optimizes for cohesion (things that change together are bundled together) and low coupling (high-level policy independent of low-level detail), applies the interface-tightening rules to every new module boundary, asks the user about the roadmap and future change axes, and submits the agreed plan as a REQUEST_CHANGES review on the PR. Chat stays minimal: a Package / Change axis / Moves in / Depends on table only. Use when the user asks to decompose, modularize, split, or package a PR or change into pnpm modules.
+description: "Read a GitHub PR and propose how to decompose its new change into pnpm workspace packages, considering the whole repo and the closing issue. Optimizes for cohesion (things that change together are bundled together) and low coupling (high-level policy independent of low-level detail), applies the interface-tightening rules to every new module boundary, asks the user about the roadmap and future change axes, and submits the agreed plan as a REQUEST_CHANGES review on the PR. Chat stays minimal: a Package / Change axis / Moves in / Depends on table only. Use when the user asks to decompose, modularize, split, or package a PR or change into pnpm modules."
 disable-model-invocation: true
 ---
 
