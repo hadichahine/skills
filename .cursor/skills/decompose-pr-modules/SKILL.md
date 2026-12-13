@@ -103,13 +103,11 @@ plus a `## Dependency graph` section (packages and edges, detail → policy dire
 
 ### 5. Discuss and iterate with the user
 
-Present the draft as actionable suggestions, not a verdict:
+In chat, present **only** each proposed package and the change axis that created or separated it. One short block per package: name, and the axis (why these contents change together / why they were split from neighbors). Do not list moves-in, dependents, dependency graphs, deferred items, or public interfaces unless the user asks for them.
 
-- For each package: what moves into it and why (the change axis), its public interface, and its dependents.
-- Call out anything that moves existing repo code, since that widens the PR's blast radius — the user may defer those moves to a follow-up.
-- Flag the trade-offs the subagent noted in `## Not split` so the user can overrule them.
+Keep the same constraint on follow-ups: answer only what was asked; still do not volunteer interfaces.
 
-Incorporate the user's responses; resume the same subagent (Task `resume`) when a change needs redesign rather than wording. Repeat until the user explicitly agrees to the plan. The user's decisions win over the draft.
+Incorporate the user's responses; resume the same subagent (Task `resume`) when a change needs redesign rather than wording. Repeat until the user explicitly agrees to the plan. The user's decisions win over the draft. The full draft (moves, interfaces, graph, not-split) stays internal until agreement — then it feeds the review in step 6.
 
 ### 6. Submit REQUEST_CHANGES review
 
