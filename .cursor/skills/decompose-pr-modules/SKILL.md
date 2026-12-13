@@ -1,6 +1,6 @@
 ---
 name: decompose-pr-modules
-description: Read a GitHub PR and propose how to decompose its new change into pnpm workspace packages, considering the whole repo and the closing issue. Optimizes for cohesion (things that change together are bundled together) and low coupling (high-level policy independent of low-level detail), applies the interface-tightening rules to every new module boundary, asks the user about the roadmap and future change axes, discusses actionable suggestions, and submits the agreed plan as a REQUEST_CHANGES review on the PR. Use when the user asks to decompose, modularize, split, or package a PR or change into pnpm modules.
+description: Read a GitHub PR and propose how to decompose its new change into pnpm workspace packages, considering the whole repo and the closing issue. Optimizes for cohesion (things that change together are bundled together) and low coupling (high-level policy independent of low-level detail), applies the interface-tightening rules to every new module boundary, asks the user about the roadmap and future change axes, and submits the agreed plan as a REQUEST_CHANGES review on the PR. Chat stays minimal: a Package / Change axis / Moves in / Depends on table only. Use when the user asks to decompose, modularize, split, or package a PR or change into pnpm modules.
 disable-model-invocation: true
 ---
 
@@ -27,6 +27,7 @@ Parse `owner/repo` and the number from a URL; otherwise use the current repo.
 - Every interface between proposed packages must satisfy the tightening principles in [tighten-pr-interfaces](../tighten-pr-interfaces/SKILL.md) (fewer params, solid types, exceptions over error codes, validate once at untrusted edges, no speculative exports). A decomposition that widens or loosens an interface is wrong.
 - Do not submit the review until the user has explicitly agreed to the plan in chat.
 - If a previous review from this skill exists (body starts with `## Module decomposition`), only re-review when the plan or the PR's module shape changed since then; if nothing new, submit nothing and end.
+- **Chat is a whitelist.** The only messages allowed in chat are listed under **Chat output**. Everything else — progress, surveys, principles, dependency graphs, interfaces, deferred moves, prose around the table, "here's what I found", step checklists — stays silent. Do not narrate the workflow.
 
 ## Decomposition principles
 
@@ -72,14 +73,14 @@ If the repo is not a pnpm workspace yet, note that the plan will include bootstr
 
 ### 3. Ask the user about change axes and roadmap
 
-Cohesion is about future change, which the code cannot reveal. Before drafting, ask the user (AskQuestion when available, otherwise conversationally):
+Cohesion is about future change, which the code cannot reveal. Before drafting, ask once (AskQuestion when available, otherwise a short list — no preamble):
 
-- What is the roadmap for this area — what are the next 2–3 changes likely to touch this code?
-- Which parts are expected to vary independently (different vendors, different clients, experimental vs stable)?
-- Which parts are considered stable policy that should be protected from churn?
-- Are there organizational seams — different people or teams owning different parts?
+- Next 2–3 changes likely to touch this code?
+- What varies independently (vendors, clients, experimental vs stable)?
+- What is stable policy that should not churn with those?
+- Any ownership seams?
 
-Keep it to one round of focused questions grounded in what steps 1–2 found. The answers name the change axes the decomposition must honor.
+No survey dump before the questions. Answers name the change axes.
 
 ### 4. Subagent drafts decomposition
 
@@ -103,11 +104,32 @@ plus a `## Dependency graph` section (packages and edges, detail → policy dire
 
 ### 5. Discuss and iterate with the user
 
-In chat, present **only** each proposed package and the change axis that created or separated it. One short block per package: name, and the axis (why these contents change together / why they were split from neighbors). Do not list moves-in, dependents, dependency graphs, deferred items, or public interfaces unless the user asks for them.
+Paste the draft into chat as **exactly** this markdown table — nothing before or after except `Agree?`:
 
-Keep the same constraint on follow-ups: answer only what was asked; still do not volunteer interfaces.
+```
+| Package | Change axis | Moves in | Depends on |
+| --- | --- | --- | --- |
+| `@scope/<name>` | <axis> | <files/symbols> | <workspace deps or nothing> |
 
-Incorporate the user's responses; resume the same subagent (Task `resume`) when a change needs redesign rather than wording. Repeat until the user explicitly agrees to the plan. The user's decisions win over the draft. The full draft (moves, interfaces, graph, not-split) stays internal until agreement — then it feeds the review in step 6.
+Agree?
+```
+
+One row per package. Axis is one short clause (what changes together / why split). Moves in and Depends on are terse lists, same density as:
+
+```
+| Package | Change axis | Moves in | Depends on |
+| --- | --- | --- | --- |
+| `@agent-workflows/agent-service` | The four operations and the unanswered-feedback rule. Frozen through #3, #4, and #5. | AgentService, RunStatus | nothing |
+| `@agent-workflows/agent-service-mock` | How runs are faked: scenario table, run length, later the check delay | mock.ts, mock.test.ts, MockAgentServiceOptions | agent-service |
+| `@agent-workflows/flow` | Review policy, shared by #3 and #4: which signals count, and how a counted review moves the run | first-flow, activities, search attributes, workflow ids, flow tests | agent-service (mock is a test-only dependency) |
+| `@agent-workflows/worker` | Process hosting and deploy. Compose now; TLS, API key, Helm, and Terraform in #5 | worker.ts, config.ts | flow, agent-service-mock |
+```
+
+No responsibility sentences, no graphs, no deferred, no interfaces, no "not split" reasons, no intro, no commentary around the table.
+
+If the user asks for interfaces (or other extras), answer that ask only — still no volunteered extras. If they change the plan, resume the subagent and re-paste the same table.
+
+Repeat until they explicitly agree. Their decisions win. Interfaces and the rest of the draft stay internal until step 6.
 
 ### 6. Submit REQUEST_CHANGES review
 
@@ -139,6 +161,18 @@ gh api repos/OWNER/REPO/pulls/N/reviews \
 - One inline comment per file (or coherent symbol group) the plan moves or whose interface changes at a package boundary. The change axis, destination package, and tightened interface go in the comment body.
 - Submit exactly one review. Do not also post a plain PR comment.
 
+## Chat output
+
+Whitelist — if it is not on this list, do not write it to chat:
+
+1. Missing-PR ask (step Input).
+2. Step-3 roadmap questions (no preamble).
+3. Step-5 table (`Package | Change axis | Moves in | Depends on`) + `Agree?` (and the same shape on each revision).
+4. Answers to a user ask that names a specific extra (e.g. interfaces) — only that extra.
+5. After a successful review: the review URL alone.
+6. If they decline without agreement: one short line, no review.
+7. Errors that block the review.
+
 ## Output
 
-The REQUEST_CHANGES review is the only GitHub output. In chat, end with a link to the review and a one-line summary. If the user ends the discussion without agreement, submit nothing and say so. The only other chat messages allowed: errors that block posting, and the step-3 roadmap questions.
+The REQUEST_CHANGES review is the only GitHub output. No chat summary or commentary beyond the whitelist above.
