@@ -1,12 +1,12 @@
 ---
 name: tighten-pr-interfaces
-description: Diff the package interfaces (inputs and outputs of what is imported from outside a package, plus app boundaries) that a GitHub PR adds or changes, run a subagent to design simpler, stricter versions — fewer params, no permissive optionals/any/undefined, exceptions instead of error codes, single boundary validation with zod — and submit a REQUEST_CHANGES review on the PR with concrete before/after examples. Use when this skill is attached, or when the user asks to tighten, simplify, or review the interfaces of a PR.
+description: Diff the package interfaces (inputs and outputs wherever control enters a package from outside: outside imports, entry points, and registered callbacks) that a GitHub PR adds or changes, run a subagent to design simpler, stricter versions — fewer params, no permissive optionals/any/undefined, exceptions instead of error codes, single boundary validation with zod — and submit a REQUEST_CHANGES review on the PR with concrete before/after examples. Use when this skill is attached, or when the user asks to tighten, simplify, or review the interfaces of a PR.
 disable-model-invocation: true
 ---
 
 # Tighten PR Interfaces
 
-Find every package interface a PR adds or changes — the signatures imported from outside a package, its handlers, and their return and error shapes — have a subagent design simpler, stricter versions, and submit a **REQUEST_CHANGES** review on the PR with before/after examples.
+Find every package interface a PR adds or changes — the signatures imported from outside a package, its handlers and registered callbacks, and their return and error shapes — have a subagent design simpler, stricter versions, and submit a **REQUEST_CHANGES** review on the PR with before/after examples.
 
 This skill never changes code. The only output is the review on the PR.
 
@@ -31,16 +31,17 @@ Parse `owner/repo` and the number from a URL; otherwise use the current repo.
 
 ## What counts as an interface diff
 
-An interface is a package interface: what is imported from outside the package. A package is the nearest directory with a `package.json`. An outside importer is another package, or an end-to-end or system test that lives outside the package and reaches into it.
+An interface is a package interface: where control enters the package from outside. That happens three ways, which are not exclusive: an outside import, an entry point, and a callback the package registers with the runtime or a framework. A package is the nearest directory with a `package.json`. An outside importer is another package, or an end-to-end or system test that lives outside the package and reaches into it.
 
 From the PR diff, collect every added or modified:
 
 - Function, method, class, or interface signature (params and return type) that something outside its package imports
 - App boundary: HTTP/route handlers, CLI entry points, message/queue consumers, IPC — anything that receives user or external input from outside the package
+- Registered callback: a timer, event listener, signal handler, or workflow activity the package hands to the runtime or a framework. Nothing imports it, but the call comes from outside. When it receives a payload, its inputs are reviewed like any other interface. A bare timer callback receives nothing, so only its error contract is reviewed
 - Shared types used across those signatures (params objects, DTOs, result/error shapes)
 - Error contract: what the interface throws vs returns (error codes, `{ ok, error }` unions, nullable returns used as failure)
 
-A TypeScript `export` keyword alone does not make an interface. Check who imports the symbol:
+A TypeScript `export` keyword alone does not make an interface. For a symbol that is neither an entry point nor a registered callback, check who imports it:
 
 - Imported by another package, or by a test outside the package: an interface. It stays exported.
 - Imported only by files inside the same package: not an interface. A file may still export a symbol for a sibling. Example: `worker.ts` calls `loadConfig` from `config.ts` in the same package, and nothing outside imports it, so `loadConfig` is skipped.
@@ -173,7 +174,7 @@ gh pr diff <n>
 gh pr view <n> --json files --jq '.files[].path'
 ```
 
-Walk the diff and list every interface per "What counts as an interface diff": file, line range in the head revision, signature, and the outside importer that puts it on the package interface. For each exported symbol in the diff, search the repo for its importers before listing it; drop it when every importer is inside the same package. Read enough surrounding code (and call sites, via the local checkout or `gh api .../contents`) to know how each interface is used. If the diff touches no interfaces, post nothing and end.
+Walk the diff and list every interface per "What counts as an interface diff": file, line range in the head revision, signature, and the outside caller that puts it on the package interface (the importer, the external input, or the runtime or framework it is registered with). For each exported symbol in the diff, search the repo for its importers before listing it; drop it when every importer is inside the same package and it is neither an entry point nor a registered callback. Read enough surrounding code (and call sites, via the local checkout or `gh api .../contents`) to know how each interface is used. If the diff touches no interfaces, post nothing and end.
 
 #### Trust class from the closing issue
 
@@ -197,7 +198,7 @@ Trust class is decided only after reading the issue the PR closes — never from
 
 Launch one subagent (Task tool, `generalPurpose`). Do not design the proposals in the parent.
 
-Prompt must include: the repo's full path, PR number and head branch, the collected interface list (file, lines, signature, outside importer, trust class), the definition of a package interface from "What counts as an interface diff" with the instruction to file no finding against a symbol used only inside its package, the closing issue's constraints on each payload including explicitly deferred work, the full **Simplification principles** and **Examples** sections verbatim, and: read the real code and call sites before proposing; every proposal must preserve observable intent for existing callers; use the validation library already in the repo (zod if present, otherwise name the equivalent); do not edit files.
+Prompt must include: the repo's full path, PR number and head branch, the collected interface list (file, lines, signature, outside caller, trust class), the definition of a package interface from "What counts as an interface diff" with the instruction to file no finding against a symbol used only inside its package, the closing issue's constraints on each payload including explicitly deferred work, the full **Simplification principles** and **Examples** sections verbatim, and: read the real code and call sites before proposing; every proposal must preserve observable intent for existing callers; use the validation library already in the repo (zod if present, otherwise name the equivalent); do not edit files.
 
 The subagent ends with `DONE` followed by one block per finding:
 

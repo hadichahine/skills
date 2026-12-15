@@ -42,7 +42,7 @@ Every plan obeys all of these. The drafting subagent receives this section verba
 8. **Infra lives inside its component.** A component's Dockerfile, compose service, Helm chart, Terraform, migrations, and deploy config live in that component's package directory, only where it needs them. No root-level `infra/`, `docker/`, or `deploy/` directory collecting other components' infra. A package with no runtime of its own owns no infra. Every plan states, per package, the infra it owns or `none`.
 9. **No README files.** The plan never proposes a README or any other documentation file.
 10. **No comments in new code.** Every snippet in the plan and the review is comment-free, and the review tells the author to write the new code without comments.
-11. **A package interface is only what is imported from outside the package.** An outside importer is another package, or an end-to-end or system test that lives outside the package and reaches into it. Symbols with an outside importer stay exported from the package and form its interface. A caller inside the same package does not put a symbol on the interface, and neither does a test inside the same package. A file may still `export` a symbol for a sibling file, but that symbol is not part of the package interface and is not re-exported from the package's entry point. A TypeScript `export` keyword alone proves nothing: check who imports the symbol. Example: `worker.ts` calls `loadConfig` from `config.ts` in the same package, and nothing outside imports it, so `loadConfig` is not on that package's interface.
+11. **A package interface is only where control enters the package from outside.** That happens three ways, which are not exclusive: a symbol imported by an outside importer; an entry point that receives external input (HTTP/route handler, CLI entry point, message/queue consumer, IPC); and a callback the package registers with the runtime or a framework (timer, event listener, signal handler, workflow activity). A registered callback is on the interface even though the package set it up and nothing imports it, because the call comes from outside. An outside importer is another package, or an end-to-end or system test that lives outside the package and reaches into it. Symbols with an outside importer stay exported from the package. A caller inside the same package does not put a symbol on the interface, and neither does a test inside the same package. A file may still `export` a symbol for a sibling file, but that symbol is not part of the package interface and is not re-exported from the package's entry point. A TypeScript `export` keyword alone proves nothing: check who imports the symbol. Example: `worker.ts` calls `loadConfig` from `config.ts` in the same package, and nothing outside imports it, so `loadConfig` is not on that package's interface.
 
 ## Dependency inversion examples
 
@@ -175,6 +175,7 @@ Read enough of the repo to place the change in context, not just the diff:
 - `pnpm-workspace.yaml` and the existing packages: names and the dependency edges between them.
 - Where the PR's new code lives, what it imports, and what imports it.
 - For each exported symbol the plan may move: who imports it once the split is done. Another package, a test outside the package, or only files and tests inside the same package (plan rule 11).
+- Entry points and callbacks registered with the runtime or a framework in the code the plan may move, and what calls each.
 - Code elsewhere in the repo on the same change axis as the new code (same domain concept, vendor, or policy). It is a candidate to move into the same package.
 - Every place policy reaches detail directly, with no interface in between. Each is an abstraction the plan must add.
 - Dockerfiles, compose files, charts, Terraform, migrations, and deploy config: where each lives now and which component it serves.
@@ -215,7 +216,7 @@ The subagent ends with `DONE` followed by one block per package:
 - Depends on: <workspace packages it imports, or nothing>
 - Owns interface: <interfaces it declares for lower-level packages to implement, each marked existing or new; or none>
 - Implements: <interfaces owned by a higher-level package; or none>
-- Public interface: <signatures imported from outside the package, each with its outside importer, no comments; or none>
+- Public interface: <signatures where control enters from outside the package, each with its outside caller: the importer, the external input, or the runtime or framework it is registered with; no comments; or none>
 - Internal only: <exported symbols whose only importers are files or tests inside this package; off the interface; or none>
 - Infra: <files living in this package, each marked moved-from <path> or new; or none>
 - Future change that touches only this package: <one realistic example>
@@ -244,7 +245,7 @@ The prompt must include:
 Scope, which overrides that skill's own workflow:
 
 - Review the interfaces the draft proposes: each owned interface, each implementing signature, each new abstraction, and each public signature. They are not in the diff yet. Leave interfaces the draft does not change alone.
-- A signature is on a package interface only when something outside the package imports it (plan rule 11). Check each `Public interface` entry against its outside importer. If it has none, return it as `After: removed from the interface` and do not tighten it. Do not review `Internal only` symbols.
+- A signature is on a package interface only when control reaches it from outside the package: an outside import, an entry point, or a registered callback (plan rule 11). Check each `Public interface` entry against its outside caller. If it has none, return it as `After: removed from the interface` and do not tighten it. Do not review `Internal only` symbols.
 - Return rewritten signatures only. Do not submit a review, and do not post an entry-point comment.
 - Keep the drafted decomposition: no merged or new packages, and no interface moved to another owner. The higher-level package still owns each interface, and every new abstraction stays.
 - Preserve caller intent, using the draft's call sites as the callers.
@@ -323,7 +324,7 @@ Inline comments:
 - One on each infra file in the diff, naming the package directory it moves into.
 - `line` is a line in the PR head revision and must sit inside a diff hunk. Anything the plan touches outside the diff goes in the review body instead.
 
-Every signature in the review is the agreed, tightened version, and no snippet contains comments. The `### Interfaces` section and each `Public interface after move` list only signatures imported from outside the package (plan rule 11).
+Every signature in the review is the agreed, tightened version, and no snippet contains comments. The `### Interfaces` section and each `Public interface after move` list only signatures on a package interface (plan rule 11).
 
 ## Chat output
 
