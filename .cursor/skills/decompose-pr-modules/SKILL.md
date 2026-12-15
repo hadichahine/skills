@@ -151,8 +151,8 @@ Decompose PR:
 - [ ] 2. Survey the repo
 - [ ] 3. Ask the user about change axes and roadmap
 - [ ] 4. Subagent drafts the decomposition
-- [ ] 5. Agree the plan with the user
-- [ ] 6. Subagent tightens the generated interfaces
+- [ ] 5. Subagent tightens the generated interfaces
+- [ ] 6. Agree the plan with the user
 - [ ] 7. Submit REQUEST_CHANGES review
 ```
 
@@ -224,9 +224,44 @@ then these sections:
 - `## New abstractions`: each interface the current code lacks, with its owner package, its signature, and the direct call it replaces.
 - `## Not split`: boundaries considered and rejected, with the plan rule that failed.
 
-### 5. Agree the plan with the user
+### 5. Subagent tightens the generated interfaces
 
-Paste the draft into chat as exactly this table, with nothing before or after except `Agree?`:
+Right after the draft, before the user sees anything, run [tighten-pr-interfaces](../tighten-pr-interfaces/SKILL.md) on the interfaces the draft generates. The plan the user reviews already carries the tightened signatures. Launch one subagent (Task tool, `generalPurpose`). Do not tighten in the parent.
+
+First decide the trust class of each payload that crosses a generated interface, the way that skill does: from the closing issue. If the issue does not say who produces a payload, ask the user before launching the subagent.
+
+The prompt must include:
+
+- The repo's full path, the PR number, and the head branch.
+- The closing issue's intent, its deferred work, and each payload's trust class.
+- The draft from step 4 verbatim.
+- That skill's **Simplification principles** and **Examples** sections verbatim.
+- The scope below.
+
+Scope, which overrides that skill's own workflow:
+
+- Review the interfaces the draft proposes: each owned interface, each implementing signature, each new abstraction, and each public signature. They are not in the diff yet. Leave interfaces the draft does not change alone.
+- Return rewritten signatures only. Do not submit a review, and do not post an entry-point comment.
+- Keep the drafted decomposition: no merged or new packages, and no interface moved to another owner. The higher-level package still owns each interface, and every new abstraction stays.
+- Preserve caller intent, using the draft's call sites as the callers.
+- No comments in the snippets.
+
+The subagent ends with `DONE` followed by one block per generated interface:
+
+```
+## Interface
+- Where: <owning package> — <signature name>
+- Principle: <which of 1–8, or unchanged>
+- Before: <the draft's signature>
+- After: <the rewritten signature, or the same one>
+- Intent check: <why no caller in the draft breaks>
+```
+
+Replace the draft's signatures with the `After` versions. That is the plan the user reviews and the review publishes.
+
+### 6. Agree the plan with the user
+
+Paste the tightened plan into chat as exactly this table, with nothing before or after except `Agree?`:
 
 ```
 | Package | Change axis | Moves in | Owns interface | Depends on | Infra |
@@ -248,44 +283,9 @@ One row per package. The axis is one short clause. The other cells are terse lis
 
 In that example `flow` is the policy, so it owns `AgentService`. The mock depends on `flow` to implement it. `worker` is the composition root and the only package with infra. The #5 work explains why `worker` is its own package, and nothing from #5 is requested.
 
-If the user asks for a specific extra, such as the signatures, answer that ask only. If they change the plan, resume the subagent and paste the table again. Repeat until they explicitly agree. Their decisions win.
+If the user asks for a specific extra, such as the signatures, answer that ask only, with the tightened versions. If they change the plan, resume the drafting subagent, run step 5 again on the revised interfaces, and paste the table again. Repeat until they explicitly agree. Their decisions win.
 
-Agreement covers the packages, the interface owners, and the infra. Step 6 may still rewrite signatures.
-
-### 6. Subagent tightens the generated interfaces
-
-After the user agrees and before writing the review, run [tighten-pr-interfaces](../tighten-pr-interfaces/SKILL.md) on the interfaces the agreed plan generates. Launch one subagent (Task tool, `generalPurpose`). Do not tighten in the parent. If the user changes the plan later, run this pass again.
-
-First decide the trust class of each payload that crosses a generated interface, the way that skill does: from the closing issue. If the issue does not say who produces a payload, ask the user before launching the subagent.
-
-The prompt must include:
-
-- The repo's full path, the PR number, and the head branch.
-- The closing issue's intent, its deferred work, and each payload's trust class.
-- The agreed plan verbatim.
-- That skill's **Simplification principles** and **Examples** sections verbatim.
-- The scope below.
-
-Scope, which overrides that skill's own workflow:
-
-- Review the interfaces the plan proposes: each owned interface, each implementing signature, each new abstraction, and each public signature. They are not in the diff yet. Leave interfaces the plan does not change alone.
-- Return rewritten signatures only. Do not submit a review, and do not post an entry-point comment.
-- Keep the agreed decomposition: no merged or new packages, and no interface moved to another owner. The higher-level package still owns each interface, and every new abstraction stays.
-- Preserve caller intent, using the plan's call sites as the callers.
-- No comments in the snippets.
-
-The subagent ends with `DONE` followed by one block per generated interface:
-
-```
-## Interface
-- Where: <owning package> — <signature name>
-- Principle: <which of 1–8, or unchanged>
-- Before: <the plan's signature>
-- After: <the rewritten signature, or the same one>
-- Intent check: <why no caller in the plan breaks>
-```
-
-Replace the plan's signatures with the `After` versions. Those are what the review publishes.
+The agreed plan, signatures included, is what the review publishes. Nothing is rewritten after agreement.
 
 ### 7. Submit REQUEST_CHANGES review
 
@@ -300,7 +300,7 @@ gh api repos/OWNER/REPO/pulls/N/reviews --input review.json
 ```json
 {
   "event": "REQUEST_CHANGES",
-  "body": "## Module decomposition\n\n<summary: how many packages, the dominant change axes>\n\n### Packages\n\n| Package | Responsibility | Moves in | Owns interface | Depends on | Infra |\n| --- | --- | --- | --- | --- | --- |\n\n### Interfaces\n\n<per boundary: the owning package, the implementing package, and the step-6 signatures, with before/after where the PR's current shape differs>\n\n### New abstractions\n\n<each interface the current code lacks: owner package, signature, and the direct call it replaces; or None>\n\n### Infra\n\n<per package: the Dockerfile, compose, chart, Terraform, and migrations that live in its directory, with the path each moves from; or none>\n\n### Direction, not in this PR\n\n<roadmap items that shaped the boundaries; they run in future PRs and nothing is requested for them>\n\n### Deferred\n\n<moves or splits discussed but postponed, with the reason>\n\nAll findings are required changes. Write the new code without comments. Do not add README files. See inline comments for where each move lands.",
+  "body": "## Module decomposition\n\n<summary: how many packages, the dominant change axes>\n\n### Packages\n\n| Package | Responsibility | Moves in | Owns interface | Depends on | Infra |\n| --- | --- | --- | --- | --- | --- |\n\n### Interfaces\n\n<per boundary: the owning package, the implementing package, and the agreed signatures, with before/after where the PR's current shape differs>\n\n### New abstractions\n\n<each interface the current code lacks: owner package, signature, and the direct call it replaces; or None>\n\n### Infra\n\n<per package: the Dockerfile, compose, chart, Terraform, and migrations that live in its directory, with the path each moves from; or none>\n\n### Direction, not in this PR\n\n<roadmap items that shaped the boundaries; they run in future PRs and nothing is requested for them>\n\n### Deferred\n\n<moves or splits discussed but postponed, with the reason>\n\nAll findings are required changes. Write the new code without comments. Do not add README files. See inline comments for where each move lands.",
   "comments": [
     {
       "path": "src/payments/charge.ts",
@@ -319,7 +319,7 @@ Inline comments:
 - One on each infra file in the diff, naming the package directory it moves into.
 - `line` is a line in the PR head revision and must sit inside a diff hunk. Anything the plan touches outside the diff goes in the review body instead.
 
-Every signature in the review is the step-6 version, and no snippet contains comments.
+Every signature in the review is the agreed, tightened version, and no snippet contains comments.
 
 ## Chat output
 
@@ -327,9 +327,9 @@ Whitelist. If a message is not on this list, do not write it:
 
 1. The ask for a missing PR.
 2. The step-3 roadmap questions.
-3. The step-5 table and `Agree?`, in the same shape on every revision.
-4. The answer to a user ask that names a specific extra, and only that extra.
-5. The step-6 trust-class question, when the issue does not settle it.
+3. The step-5 trust-class question, when the issue does not settle it.
+4. The step-6 table and `Agree?`, in the same shape on every revision.
+5. The answer to a user ask that names a specific extra, and only that extra.
 6. After a successful review: the review URL alone.
 7. If the user declines without agreement: one short line, and no review.
 8. Errors that block the review.
