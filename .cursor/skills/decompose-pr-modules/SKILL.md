@@ -184,16 +184,15 @@ Read enough of the repo to place the change in context, not just the diff:
 
 If the repo is not a pnpm workspace yet, the plan's first step is bootstrapping one (`pnpm-workspace.yaml`, package layout).
 
-### 3. Ask the user about change axes and roadmap
+### 3. Infer change axes and roadmap
 
-Cohesion is about future change, which the code cannot reveal. Ask once, with AskQuestion when available, otherwise a short list. No preamble and no survey dump.
+Do not ask the user. Infer:
 
-- Next 2–3 changes likely to touch this code?
-- What varies independently (vendors, clients, experimental vs stable)?
-- What is stable policy that should not churn with those?
-- Any ownership seams?
+- **Roadmap**: the closing issue's open siblings under the same parent issue are the next changes. Find them via the parent (`gh api repos/OWNER/REPO/issues/N/sub_issues`, or the tracking issue's task list). Only if no parent or siblings exist, ask the single question: next 2–3 changes likely to touch this code?
+- **What varies independently** and **what is stable policy**: from the issue, the siblings, and the code (vendors behind SDKs, transports, clients vs domain rules).
+- **Ownership**: one owner for the whole repo. No ownership seams unless the user says otherwise.
 
-The answers name the change axes and decide which package owns each interface. They are direction only (plan rule 7).
+These name the change axes and decide which package owns each interface. They are direction only (plan rule 7). Every inferred axis must be stated in the plan so the user can veto it (step 6).
 
 ### 4. Subagent drafts the decomposition
 
@@ -204,7 +203,7 @@ The prompt must include:
 - The repo's full path, the PR number, and the head branch.
 - The closing issue's intent and deferred work.
 - The survey from step 2.
-- The user's answers from step 3.
+- The inferred roadmap and axes from step 3, marked as inferred.
 - The **Plan rules** and **Dependency inversion examples** sections verbatim.
 - These instructions: read the real code before proposing; write each interface as the split requires it and leave tightening to a later pass; do not edit files.
 
@@ -283,7 +282,7 @@ Rewrite the draft's `+` lines with the `After` versions, and move any signature 
 
 ### 6. Agree the plan with the user
 
-Paste the tightened change set into chat: the package diff, then one `diff` block per changed package headed by its name and one clause (axis for a new package, what changes for an existing one), with nothing before or after except `Agree?`. No tables, no prose paragraphs — text is the one clause per package, the rest is code.
+Paste the tightened change set into chat: the package diff, then one `diff` block per changed package headed by its name and one clause of **why** — for a new package, the change axis chosen for it and what drove that choice (a sibling issue, a vendor, a policy); for an existing one, what changes. The axes were inferred, not asked, so this clause is where the user vetoes them. Nothing before or after except `Agree?`. No tables, no prose paragraphs — text is the one why-clause per package, the rest is code.
 
 At this density:
 
@@ -295,7 +294,7 @@ At this density:
 - src/                                 dissolved into the above
 ```
 
-`@agent-workflows/flow` — new; owns the policy and its port
+`@agent-workflows/flow` — new; axis: review policy, which siblings #3 and #4 both change, so it owns the port they vary behind
 
 ```diff
 +export interface AgentService {
@@ -306,7 +305,7 @@ At this density:
 -export function firstFlow(): WorkflowHandle;
 ```
 
-`@agent-workflows/agent-service-mock` — new; implements `AgentService` from scenarios
+`@agent-workflows/agent-service-mock` — new; axis: how runs are faked, churns independently of the policy; implements `AgentService`
 
 ```diff
 +export class MockAgentService implements AgentService {
@@ -314,7 +313,7 @@ At this density:
 +}
 ```
 
-`@agent-workflows/worker` — new composition root; `loadConfig` stays internal
+`@agent-workflows/worker` — new; axis: hosting and deploy, sibling #5 adds TLS and Helm here; composition root, `loadConfig` stays internal
 
 ```diff
 +export function main(): Promise<void>;
@@ -368,7 +367,7 @@ Every signature in the review is the agreed, tightened version, and no snippet c
 Whitelist. If a message is not on this list, do not write it:
 
 1. The ask for a missing PR.
-2. The step-3 roadmap questions.
+2. The step-3 roadmap question, only when the closing issue has no parent or siblings.
 3. The step-5 trust-class question, when the issue does not settle it.
 4. The step-6 diffs and `Agree?`, in the same shape on every revision.
 5. The answer to a user ask that names a specific extra, and only that extra.
