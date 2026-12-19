@@ -1,12 +1,14 @@
 ---
 name: decompose-pr-modules
-description: "Read a GitHub PR and propose how to decompose its change into pnpm workspace packages, considering the whole repo and the closing issue. Groups code by change axis, inverts dependencies so the higher-level policy package owns each interface, adds the abstractions the current code lacks, keeps each component's Dockerfile and infra inside that component, has a subagent tighten the generated interfaces with tighten-pr-interfaces, and submits the agreed plan as a REQUEST_CHANGES review on the PR. Chat stays minimal: a Package / Change axis / Moves in / Owns interface / Depends on / Infra table only. Use when the user asks to decompose, modularize, split, or package a PR or change into pnpm modules."
+description: "Read a GitHub PR and propose how to decompose its change into pnpm workspace packages, considering the whole repo and the closing issue. Groups code by change axis, inverts dependencies so the higher-level policy package owns each interface, adds the abstractions the current code lacks, keeps each component's Dockerfile and infra inside that component, has a subagent tighten the generated interfaces with tighten-pr-interfaces, and submits the agreed plan as a REQUEST_CHANGES review on the PR. The artifact is a change set, not a description: a +/- diff of the package list, then a +/- diff of each package's interface. Chat stays minimal: those diffs only. Use when the user asks to decompose, modularize, split, or package a PR or change into pnpm modules."
 disable-model-invocation: true
 ---
 
 # Decompose PR into pnpm Modules
 
 Read a PR against the whole repo and the issue it closes, agree a package split with the user, and submit that split as one **REQUEST_CHANGES** review, blocking the PR until the split is done.
+
+The plan is a change set: which packages appear or disappear, and what each package's interface gains or loses. Every artifact — draft, chat, review — shows this as `diff` blocks, not as descriptions of final state.
 
 This skill never edits code and never creates packages. The review is the only output.
 
@@ -206,26 +208,41 @@ The prompt must include:
 - The **Plan rules** and **Dependency inversion examples** sections verbatim.
 - These instructions: read the real code before proposing; write each interface as the split requires it and leave tightening to a later pass; do not edit files.
 
-The subagent ends with `DONE` followed by one block per package:
+The subagent ends with `DONE` followed by a package diff — `+` for a package the plan adds, `-` for one it dissolves, no marker for one it reshapes — with one trailing clause per line:
 
+```diff
++ @scope/orders           policy axis: how an order settles
++ @scope/payments-stripe  vendor axis: Stripe
+  @scope/api              composition root; gains wiring, loses direct Stripe calls
+- src/payments            dissolved into the above
 ```
-## Package: @scope/<name>
-- Responsibility: <one sentence>
-- Change axis: <what makes its contents change together>
+
+then one block per package, where the diff is the package's interface change — `+` every signature it gains, `-` every signature it loses, unchanged signatures as context only when they anchor the change. Signatures only where control enters from outside the package (plan rule 11), no comments:
+
+````
+## @scope/<name> (new | existing)
+- Change axis: <one clause>
 - Moves in: <files/symbols from the PR and, where justified, from the existing repo>
-- Depends on: <workspace packages it imports, or nothing>
-- Owns interface: <interfaces it declares for lower-level packages to implement, each marked existing or new; or none>
+- Depends on: <workspace packages, or nothing>
 - Implements: <interfaces owned by a higher-level package; or none>
-- Public interface: <signatures where control enters from outside the package, each with its outside caller: the importer, the external input, or the runtime or framework it is registered with; no comments; or none>
-- Internal only: <exported symbols whose only importers are files or tests inside this package; off the interface; or none>
-- Infra: <files living in this package, each marked moved-from <path> or new; or none>
-- Future change that touches only this package: <one realistic example>
+- Internal only: <exported symbols whose only importers are inside this package; or none>
+- Infra: <files gained, each marked moved-from <path> or new; or none>
+
+```diff
++export interface PaymentCollector {
++  collect(order: Order): Promise<Receipt>;
++}
++export function settleOrder(order: Order, payments: PaymentCollector): Promise<Receipt>;
+-export function settleOrderWithStripe(order: Order): Promise<void>;
 ```
+````
+
+A `+` line marks each interface the package gains ownership of (new abstraction or moved in) and each function it gains. A `-` line marks each signature that leaves: moved to another package, replaced by an abstraction, or taken off the interface. A brand-new package has only `+` lines.
 
 then these sections:
 
 - `## Dependency graph`: packages and edges, every edge pointing from detail to policy, every interface owned by the higher-level side.
-- `## New abstractions`: each interface the current code lacks, with its owner package, its signature, and the direct call it replaces.
+- `## New abstractions`: each interface the current code lacks, as a `diff` with `+` for the interface the owner gains and `-` for the direct call it replaces.
 - `## Not split`: boundaries considered and rejected, with the plan rule that failed.
 
 ### 5. Subagent tightens the generated interfaces
@@ -244,8 +261,8 @@ The prompt must include:
 
 Scope, which overrides that skill's own workflow:
 
-- Review the interfaces the draft proposes: each owned interface, each implementing signature, each new abstraction, and each public signature. They are not in the diff yet. Leave interfaces the draft does not change alone.
-- A signature is on a package interface only when control reaches it from outside the package: an outside import, an entry point, or a registered callback (plan rule 11). Check each `Public interface` entry against its outside caller. If it has none, return it as `After: removed from the interface` and do not tighten it. Do not review `Internal only` symbols.
+- Review every `+` signature in the draft's package diffs: each owned interface, each implementing signature, each new abstraction. They are not in the PR yet. Leave `-` lines and context lines alone.
+- A signature is on a package interface only when control reaches it from outside the package: an outside import, an entry point, or a registered callback (plan rule 11). Check each `+` signature against its outside caller. If it has none, return it as `After: removed from the interface` and do not tighten it. Do not review `Internal only` symbols.
 - Return rewritten signatures only. Do not submit a review, and do not post an entry-point comment.
 - Keep the drafted decomposition: no merged or new packages, and no interface moved to another owner. The higher-level package still owns each interface, and every new abstraction stays.
 - Preserve caller intent, using the draft's call sites as the callers.
@@ -262,33 +279,53 @@ The subagent ends with `DONE` followed by one block per generated interface:
 - Intent check: <why no caller in the draft breaks>
 ```
 
-Replace the draft's signatures with the `After` versions, and move any signature removed from an interface to that package's `Internal only` list. That is the plan the user reviews and the review publishes.
+Rewrite the draft's `+` lines with the `After` versions, and move any signature removed from an interface to that package's `Internal only` list (dropping its `+` line). The updated diffs are the plan the user reviews and the review publishes.
 
 ### 6. Agree the plan with the user
 
-Paste the tightened plan into chat as exactly this table, with nothing before or after except `Agree?`:
+Paste the tightened change set into chat: the package diff, then one `diff` block per changed package headed by its name and one clause (axis for a new package, what changes for an existing one), with nothing before or after except `Agree?`. No tables, no prose paragraphs — text is the one clause per package, the rest is code.
 
+At this density:
+
+````
+```diff
++ @agent-workflows/flow                review policy: which signals count, how a counted review moves the run
++ @agent-workflows/agent-service-mock  how runs are faked
++ @agent-workflows/worker              process hosting and deploy; Dockerfile, compose.yaml move in from repo root
+- src/                                 dissolved into the above
 ```
-| Package | Change axis | Moves in | Owns interface | Depends on | Infra |
-| --- | --- | --- | --- | --- | --- |
-| `@scope/<name>` | <axis> | <files/symbols> | <interfaces it declares, `(new)` if the plan adds them, or none> | <workspace deps or nothing> | <infra files in the package, or none> |
+
+`@agent-workflows/flow` — new; owns the policy and its port
+
+```diff
++export interface AgentService {
++  startRun(input: RunInput): Promise<RunId>;
++  runStatus(id: RunId): Promise<RunStatus>;
++}
++export function firstFlow(service: AgentService): WorkflowHandle;
+-export function firstFlow(): WorkflowHandle;
+```
+
+`@agent-workflows/agent-service-mock` — new; implements `AgentService` from scenarios
+
+```diff
++export class MockAgentService implements AgentService {
++  constructor(scenarios: readonly Scenario[]);
++}
+```
+
+`@agent-workflows/worker` — new composition root; `loadConfig` stays internal
+
+```diff
++export function main(): Promise<void>;
+```
 
 Agree?
-```
+````
 
-One row per package. The axis is one short clause. The other cells are terse lists, at this density:
+In that example `flow` is the policy, so it gains `AgentService`; its old `firstFlow()` signature leaves (`-`) because the port now arrives as a parameter. The mock depends on `flow` to implement it. `worker` is the composition root and the only package with infra; `worker.ts` imports `loadConfig` from `config.ts` inside the same package, so `loadConfig` gets no `+` line.
 
-```
-| Package | Change axis | Moves in | Owns interface | Depends on | Infra |
-| --- | --- | --- | --- | --- | --- |
-| `@agent-workflows/flow` | Review policy, shared by #3 and #4: which signals count, and how a counted review moves the run | first-flow, activities, search attributes, workflow ids, flow tests, AgentService, RunStatus | AgentService (new) | nothing (mock is a test-only dependency) | none |
-| `@agent-workflows/agent-service-mock` | How runs are faked: scenario table, run length, later the check delay | mock.ts, mock.test.ts, MockAgentServiceOptions | none | flow | none |
-| `@agent-workflows/worker` | Process hosting and deploy. Compose now; TLS, API key, Helm, and Terraform in #5 | worker.ts, config.ts | none | flow, agent-service-mock | Dockerfile, compose.yaml (moved from repo root) |
-```
-
-In that example `flow` is the policy, so it owns `AgentService`. The mock depends on `flow` to implement it. `worker` is the composition root and the only package with infra. `worker.ts` imports `loadConfig` from `config.ts` inside the same package, so `loadConfig` is not on `worker`'s interface. The #5 work explains why `worker` is its own package, and nothing from #5 is requested.
-
-If the user asks for a specific extra, such as the signatures, answer that ask only, with the tightened versions. If they change the plan, resume the drafting subagent, run step 5 again on the revised interfaces, and paste the table again. Repeat until they explicitly agree. Their decisions win.
+If the user asks for a specific extra, answer that ask only, with the tightened versions. If they change the plan, resume the drafting subagent, run step 5 again on the revised interfaces, and paste the diffs again. Repeat until they explicitly agree. Their decisions win.
 
 The agreed plan, signatures included, is what the review publishes. Nothing is rewritten after agreement.
 
@@ -305,13 +342,13 @@ gh api repos/OWNER/REPO/pulls/N/reviews --input review.json
 ```json
 {
   "event": "REQUEST_CHANGES",
-  "body": "## Module decomposition\n\n<summary: how many packages, the dominant change axes>\n\n### Packages\n\n| Package | Responsibility | Moves in | Owns interface | Depends on | Infra |\n| --- | --- | --- | --- | --- | --- |\n\n### Interfaces\n\n<per boundary: the owning package, the implementing package, and the agreed signatures, with before/after where the PR's current shape differs>\n\n### New abstractions\n\n<each interface the current code lacks: owner package, signature, and the direct call it replaces; or None>\n\n### Infra\n\n<per package: the Dockerfile, compose, chart, Terraform, and migrations that live in its directory, with the path each moves from; or none>\n\n### Direction, not in this PR\n\n<roadmap items that shaped the boundaries; they run in future PRs and nothing is requested for them>\n\n### Deferred\n\n<moves or splits discussed but postponed, with the reason>\n\nAll findings are required changes. Write the new code without comments. Do not add README files. See inline comments for where each move lands.",
+  "body": "## Module decomposition\n\n<one sentence: the dominant change axes>\n\n### Packages\n\n```diff\n<the agreed package diff: + added, - dissolved, unmarked reshaped, one clause per line>\n```\n\n### Interface changes\n\n<per changed package: its name, one clause, then the agreed diff block of + gained and - lost signatures, moves-in and workspace deps folded into the clause>\n\n### New abstractions\n\n<each interface the current code lacks, as a diff: + the interface its owner gains, - the direct call it replaces; or None>\n\n### Infra\n\n<per package: the Dockerfile, compose, chart, Terraform, and migrations that move into its directory, with the path each moves from; or none>\n\n### Direction, not in this PR\n\n<roadmap items that shaped the boundaries; they run in future PRs and nothing is requested for them>\n\n### Deferred\n\n<moves or splits discussed but postponed, with the reason>\n\nAll findings are required changes. Write the new code without comments. Do not add README files. See inline comments for where each move lands.",
   "comments": [
     {
       "path": "src/payments/charge.ts",
       "line": 42,
       "side": "RIGHT",
-      "body": "**Move into `@scope/payments`**\n\nChange axis: <why this file belongs there>\nInterface owned by: <higher-level package>\nPublic interface after move:\n```ts\n...\n```\nDepends on: ...\nInfra moving with it: <files or none>"
+      "body": "**Move into `@scope/payments`**\n\nChange axis: <why this file belongs there>\nInterface owned by: <higher-level package>\nInterface change:\n```diff\n+<signatures the package gains here>\n-<signatures that leave>\n```\nDepends on: ...\nInfra moving with it: <files or none>"
     }
   ]
 }
@@ -324,7 +361,7 @@ Inline comments:
 - One on each infra file in the diff, naming the package directory it moves into.
 - `line` is a line in the PR head revision and must sit inside a diff hunk. Anything the plan touches outside the diff goes in the review body instead.
 
-Every signature in the review is the agreed, tightened version, and no snippet contains comments. The `### Interfaces` section and each `Public interface after move` list only signatures on a package interface (plan rule 11).
+Every signature in the review is the agreed, tightened version, and no snippet contains comments. The `### Interface changes` diffs and each inline `Interface change` carry only signatures on a package interface (plan rule 11).
 
 ## Chat output
 
@@ -333,7 +370,7 @@ Whitelist. If a message is not on this list, do not write it:
 1. The ask for a missing PR.
 2. The step-3 roadmap questions.
 3. The step-5 trust-class question, when the issue does not settle it.
-4. The step-6 table and `Agree?`, in the same shape on every revision.
+4. The step-6 diffs and `Agree?`, in the same shape on every revision.
 5. The answer to a user ask that names a specific extra, and only that extra.
 6. After a successful review: the review URL alone.
 7. If the user declines without agreement: one short line, and no review.
