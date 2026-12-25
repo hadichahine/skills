@@ -1,6 +1,6 @@
 ---
 name: tighten-pr-interfaces
-description: Diff the package interfaces (inputs and outputs wherever control enters a package from outside: outside imports, entry points, and registered callbacks) that a GitHub PR adds or changes, run a subagent to design simpler, stricter versions — fewer params, no permissive optionals/any/undefined, exceptions instead of error codes, single boundary validation with zod — and submit a REQUEST_CHANGES review on the PR with concrete before/after examples. Use when this skill is attached, or when the user asks to tighten, simplify, or review the interfaces of a PR.
+description: "Diff the package interfaces (inputs and outputs wherever control enters a package from outside: outside imports, entry points, and registered callbacks) that a GitHub PR adds or changes, run a subagent to design simpler, stricter versions — fewer params, no permissive optionals/any/undefined, exceptions instead of error codes, single boundary validation with zod — and submit a REQUEST_CHANGES review on the PR with concrete before/after examples. Use when this skill is attached, or when the user asks to tighten, simplify, or review the interfaces of a PR."
 disable-model-invocation: true
 ---
 
