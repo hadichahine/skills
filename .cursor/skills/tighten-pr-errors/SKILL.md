@@ -62,10 +62,12 @@ The subagent judges every failure site and path against these. Each violation in
    - Never pre-check whether an operation will succeed; run it and let it throw.
    - Tell absence from failure by exit code, error type, or a separate check, never by matching a tool's output text.
 3. **One mapping, at the edge.** Exactly one place per flow turns exceptions into the user-facing contract, and it is the edge. A second mapping deeper in is a finding. So is an edge that cannot map a failure because a layer beneath already turned it into a value.
-4. **Nothing in between touches the exception.** Interior layers let exceptions propagate. Findings: a `catch` that wraps and rethrows; a `catch` that only rewrites the message; a `catch` that logs and continues; an empty `catch`; a `catch` that returns a default. A `catch` stays only when it does real recovery the closing issue asks for (a retry, a fallback the product requires) or releases a resource and rethrows the same error.
+4. **Nothing in between touches the exception.** Interior layers let exceptions propagate. Findings: a `catch` that wraps and rethrows; a `catch` that only rewrites the message; a `catch` that logs and continues; an empty `catch`; a `catch` that returns a default. A `catch` stays only when it does real recovery the closing issue asks for (a retry, a fallback the product requires) or releases a resource and rethrows the same error. One more is allowed: a check function (rule 2) may catch the platform's own "not found" error, matched by type or code, and answer "no"; it rethrows everything else. It never catches an exception this codebase throws: a check that calls the throwing function and catches its exception is a finding. Both use the same lookup instead. Outside a check function, a "not found" error propagates like any other.
 5. **Each layer throws its own plain exceptions.** An exception is named for what went wrong in the terms of the layer that throws it. It keeps the core Node.js `Error` format: a presentable `message`, and no extra fields unless something reads them or the message would otherwise contain serialized data. Serialized data in a message (`JSON.stringify(...)`, a raw response body, a tool's raw output or argument list, a dumped object) goes into a field, and the message stays a readable sentence. How a failure is mapped to the outside (statuses, exit codes, output format) belongs to the edge, so code beneath the edge never throws a presentation-layer exception, directly or through a helper. Failures that are handled differently get different types, as granular as the handling needs and no further. Handlers and tests tell failures apart by type, never by matching the message; where only the message tells two failures apart, add a type. An exception is declared in the file that throws it, not in a shared file that collects errors. When a module is consumed by others who are expected to handle its exceptions, its public entry point (an `index`) re-exports them; the declaration stays where it is thrown. Findings: a presentation exception thrown beneath the edge; a bare `Error` where the layer should name the failure; deep error-class hierarchies; generic wrapper errors; extra fields nothing needs; serialized data inside a message; a handler or test that matches on an error message; one type covering failures that are handled differently; an `errors.ts`-style file that collects exceptions thrown elsewhere.
 6. **Check once, at the edge.** Untrusted input (user input, request bodies, operator-supplied files, content with no contract) is checked exactly once, where it enters, producing the tight type. Every later `if (!x) throw`, `typeof`, or coercion on that value is a finding pointing back to the edge. A check missing at the edge and present deeper is one finding: move it. The check runs before any side effect the issue says it guards; a required check that is missing, or runs after that side effect, is a finding. When the edge spans two processes, the outer one checking before the side effect and the inner one parsing the value it uses is not a double check.
-7. **Trusted data is not checked.** A documented third-party API response, a provider's documented payload, output of a tool or service this repo controls, generated client types, and DB rows from a known schema get a tight static type and no runtime check at any level. `isRecord`, `typeof`, and "missing field" failures on them are findings. A part the contract documents as optional is different: its absence is a real case, the type says so, and the function that reads the payload settles it under rule 2.
+7. **Trusted data is not checked.** A documented third-party API response, a provider's documented payload, output of a tool or service this repo controls, generated client types, and DB rows from a known schema get a tight static type and no runtime check at any level. `isRecord`, `typeof`, and "missing field" failures on them are findings. Two things are not re-checks:
+   - **A result the code cannot use.** Checking that a valid response fits what the code needs (exactly one match, at least one, not expired) stays, and throws its own exception. Never narrow the type to assume it (a list typed as holding exactly one item).
+   - **A part the contract documents as optional.** The payload type says it is optional, and the function that reads the payload settles it there: it returns what its callers need, or throws under rule 2. The optional part never appears in its return type.
 8. **No silent defaults.** `?? fallback`, `|| fallback`, and a default written in a `catch` that hide a missing or invalid value are findings, unless the default is a documented product behavior.
 
 ## Examples
@@ -93,6 +95,29 @@ export async function loadDraft(id: string): Promise<Draft> {
 }
 if (await draftExists(id)) resume(await loadDraft(id));
 else await createDraft(id);
+```
+
+**A check and its throwing function share one lookup** (rules 2, 4):
+
+```ts
+// before: the check runs the throwing function and uses its exception as an "if"
+export function hasActivePlan(plans: Plan[]): boolean {
+  try { activePlan(plans); return true; }
+  catch (e) { if (e instanceof NoActivePlanError) return false; throw e; }
+}
+
+// after
+function activePlans(plans: Plan[]): Plan[] {
+  return plans.filter((plan) => plan.active);
+}
+export function hasActivePlan(plans: Plan[]): boolean {
+  return activePlans(plans).length > 0;
+}
+export function activePlan(plans: Plan[]): Plan {
+  const [plan] = activePlans(plans);
+  if (!plan) throw new NoActivePlanError("There is no active plan");
+  return plan;
+}
 ```
 
 **Failure throws** (rule 1):
@@ -241,7 +266,7 @@ Several sites that break one rule on one path are one finding, anchored at the s
 The parent checks the subagent's answer. It does not fix proposals itself.
 
 - **Every site is accounted for.** Each failure site and required check from step 2 is in the ledger, as a finding or cleared with a reason that holds. "Out of scope" or "unchanged" is not a reason for code the PR adds or modifies.
-- **Every After passes every rule.** Read each After line by line against rules 1–8, including lines copied unchanged from the Before. A copied line that breaks a rule is fixed in that After or has its own finding. An After shows only the lines that matter; it does not paste a whole function to change one line.
+- **Every After passes every rule.** Read each After line by line against rules 1–8, including lines copied unchanged from the Before. A copied line that breaks a rule is fixed in that After or has its own finding. An After leaves out unchanged code that does not matter, but shows every function, type, and exception it introduces, here or in another finding it names.
 - **Every After compiles.** Apply all the Afters together to a copy of the PR head in a temporary directory outside the repo, and run the project's own type checker or compiler there. Do not run the PR's scripts or install hooks. If that is not possible, check the types by reading them: a removed `typeof` or guard may have been narrowing a union.
 - **Afters agree with each other.** They use the same types, exceptions, and check functions for the same thing.
 
