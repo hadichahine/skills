@@ -51,10 +51,10 @@ Parse `owner/repo` and the number from a URL; otherwise use the current repo.
 The subagent judges every failure site and path against these. Each violation in touched code is a finding.
 
 1. **Failure throws.** An error code, a success flag, or a status object (`{ ok }`, `{ success, message }`, `{ status: "ok" | "error" }`) in normal control flow becomes a thrown, typed exception. The return type then describes only success. **Exempt:** the edge itself, where the contract requires a status: an HTTP status, a protocol frame with a status field, an exit code. Everything beneath the edge still throws.
-2. **Failure is never absence.** `null`, `undefined`, or an empty value is allowed only when the value is really absent and absence is a domain state. A command that failed, a parse that threw, a request that errored, or a caught exception is a failure and must throw. A function that returns the same `null` for "nothing there" and "could not find out" is a finding: absence keeps the `null`, failure throws. When the current code cannot tell the two apart, the After shows how it does (an exit code, an existence check before the call, the error type).
+2. **Failure is never absence.** `null`, `undefined`, or an empty value is allowed only when the value is really absent and absence is a domain state. A command that failed, a parse that threw, a request that errored, or a caught exception is a failure and must throw. A function that returns the same `null` for "nothing there" and "could not find out" is a finding: absence keeps the `null`, failure throws. If the caller can check for absence first, it does, and the function throws instead of returning `null`. When no such check exists, the After adds one small function for it, and every caller that needs the answer uses it. Check only for states that are expected in normal use; never pre-check whether an operation will succeed, run it and let it throw. Tell absence from failure by exit code, error type, or a separate check, never by matching a tool's output text. When the current code cannot tell the two apart, the After shows how it does (an exit code, an existence check before the call, the error type).
 3. **One mapping, at the edge.** Exactly one place per flow turns exceptions into the user-facing contract, and it is the edge. A second mapping deeper in is a finding. So is an edge that cannot map a failure because a layer beneath already turned it into a value.
 4. **Nothing in between touches the exception.** Interior layers let exceptions propagate. Findings: a `catch` that wraps and rethrows; a `catch` that only rewrites the message; a `catch` that logs and continues; an empty `catch`; a `catch` that returns a default. A `catch` stays only when it does real recovery the closing issue asks for (a retry, a fallback the product requires) or releases a resource and rethrows the same error.
-5. **Plain exception types.** A name and the fields a handler actually reads. Deep error-class hierarchies, generic wrapper errors, error types carrying unused metadata, and a custom type that no handler tells apart from `Error` are findings.
+5. **Each layer throws its own plain exceptions.** An exception is named for what went wrong in the terms of the layer that throws it. It keeps the core Node.js `Error` format: a presentable `message`, and no extra fields unless something reads them or the message would otherwise contain serialized data. Serialized data in a message (`JSON.stringify(...)`, a raw response body, a dumped object) goes into a field, and the message stays a readable sentence. How a failure is mapped to the outside (statuses, exit codes, output format) belongs to the edge, so code beneath the edge never throws a presentation-layer exception, directly or through a helper. Failures that are handled differently get different types, as granular as the handling needs and no further. Handlers and tests tell failures apart by type, never by matching the message; where only the message tells two failures apart, add a type. An exception is declared in the file that throws it, not in a shared file that collects errors. When a module is consumed by others who are expected to handle its exceptions, its public entry point (an `index`) re-exports them; the declaration stays where it is thrown. Findings: a presentation exception thrown beneath the edge; a bare `Error` where the layer should name the failure; deep error-class hierarchies; generic wrapper errors; extra fields nothing needs; serialized data inside a message; a handler or test that matches on an error message; one type covering failures that are handled differently; an `errors.ts`-style file that collects exceptions thrown elsewhere.
 6. **Check once, at the edge.** Untrusted input (user input, request bodies, operator-supplied files, content with no contract) is checked exactly once, where it enters, producing the tight type. Every later `if (!x) throw`, `typeof`, or coercion on that value is a finding pointing back to the edge. A check missing at the edge and present deeper is one finding: move it.
 7. **Trusted data is not checked.** A documented third-party API response, a provider's documented payload, output of a tool or service this repo controls, generated client types, and DB rows from a known schema get a tight static type and no runtime check at any level. `isRecord`, `typeof`, and "missing field" failures on them are findings.
 8. **No silent defaults.** `?? fallback`, `|| fallback`, and a default written in a `catch` that hide a missing or invalid value are findings, unless the default is a documented product behavior.
@@ -66,22 +66,24 @@ The review's before/after snippets must look like these: real code, both sides c
 **Failure is never absence** (rule 2), with the caller:
 
 ```ts
-// before — a failed command, empty output, and bad JSON all look like "no state"
-export function showState(cwd: string): State | null {
-  const result = runAllowFail(["show", "-json"], { cwd });
-  if (result.status !== 0 || !result.stdout) return null;
-  try { return JSON.parse(result.stdout) as State; }
+// before: a missing draft, a failed read, and a corrupt draft all look like "no draft"
+export async function loadDraft(id: string): Promise<Draft | null> {
+  try { return parseDraft(await store.read(id)); }
   catch { return null; }
 }
-const state = showState(dir);
-if (!state) mintNewKey();
+const draft = await loadDraft(id);
+if (draft) resume(draft);
+else await createDraft(id); // overwrites a draft that only failed to load
 
-// after — absence is decided by the caller that knows; failure throws
-export function showState(cwd: string): State {
-  return JSON.parse(run(["show", "-json"], { cwd })) as State;
+// after: the caller asks first, through one small check; loading throws on every failure
+export function draftExists(id: string): Promise<boolean> {
+  return store.has(id); // yes or no; throws when the store cannot answer
 }
-if (!workspaceExists(dir)) mintNewKey();
-else recoverKey(showState(dir));
+export async function loadDraft(id: string): Promise<Draft> {
+  return parseDraft(await store.read(id));
+}
+if (await draftExists(id)) resume(await loadDraft(id));
+else await createDraft(id);
 ```
 
 **Failure throws** (rule 1):
@@ -91,10 +93,37 @@ else recoverKey(showState(dir));
 async function charge(order: Order): Promise<{ ok: boolean; code?: "DECLINED" | "NO_FUNDS"; txId?: string }>
 
 // after
-class PaymentDeclinedError extends Error {
-  constructor(readonly reason: "declined" | "insufficient_funds") { super(reason); }
-}
+class PaymentDeclinedError extends Error {}
+class InsufficientFundsError extends Error {}
 async function charge(order: Order): Promise<TxId>
+```
+
+**Each layer throws its own plain exceptions** (rule 5):
+
+```ts
+// before: the storage layer decides how the failure is presented
+if (!row) throw new HttpError(404, "Order not found");
+
+// after, orders.ts: declared in the file that throws it; the edge maps OrderNotFoundError -> 404
+export class OrderNotFoundError extends Error {}
+if (!row) throw new OrderNotFoundError(`Order ${orderId} not found`);
+
+// tests and handlers check the type, not the message
+await assert.rejects(loadOrder("42"), OrderNotFoundError); // not: /not found/
+
+// index.ts: only when consumers of the module are expected to handle it
+export { OrderNotFoundError } from "./orders.ts";
+```
+
+```ts
+// before: serialized data inside the message
+throw new Error(`Import failed: ${JSON.stringify(rejectedRows)}`);
+
+// after: the data is a field, the message is presentable
+class ImportRejectedError extends Error {
+  constructor(readonly rejectedRows: Row[]) { super("Some rows could not be imported"); }
+}
+throw new ImportRejectedError(rejectedRows);
 ```
 
 **Nothing in between touches the exception** (rule 4):
