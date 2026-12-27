@@ -42,6 +42,7 @@ Parse `owner/repo` and the number from a URL; otherwise use the current repo.
 - `try` / `catch`, `.catch(...)`, and what the handler does with the error
 - A return that reports failure: `null`, `undefined`, `false`, `""`, `[]`, `{}`, `-1`, `{ ok }`, `{ success }`, `{ status }`, `{ error }`, an error code
 - `process.exit`, exit codes, HTTP statuses, and logging used in place of failing
+- Exception messages built from raw output, arguments, or serialized data
 - Checks on a value that an earlier layer already produced: `if (!x) throw`, `?? default`, `|| default`, `typeof`, `isRecord`, `String(x)`
 
 **Paths.** For each failure site, the chain of callers up to its edge, and what each caller does with the failure.
@@ -51,12 +52,20 @@ Parse `owner/repo` and the number from a URL; otherwise use the current repo.
 The subagent judges every failure site and path against these. Each violation in touched code is a finding.
 
 1. **Failure throws.** An error code, a success flag, or a status object (`{ ok }`, `{ success, message }`, `{ status: "ok" | "error" }`) in normal control flow becomes a thrown, typed exception. The return type then describes only success. **Exempt:** the edge itself, where the contract requires a status: an HTTP status, a protocol frame with a status field, an exit code. Everything beneath the edge still throws.
-2. **Failure is never absence.** `null`, `undefined`, or an empty value is allowed only when the value is really absent and absence is a domain state. A command that failed, a parse that threw, a request that errored, or a caught exception is a failure and must throw. A function that returns the same `null` for "nothing there" and "could not find out" is a finding: absence keeps the `null`, failure throws. If the caller can check for absence first, it does, and the function throws instead of returning `null`. When no such check exists, the After adds one small function for it, and every caller that needs the answer uses it. The check asks whatever owns the resource through its public interface, never its internal files or layout; it answers "no" only when absence is confirmed, and throws when it cannot find out. Swapping `null` for another form of the same absence (an optional field, an empty object, an empty string) is not a fix: the function throws its own exception when what it was asked for is not there, even if the underlying tool or API reports success, and its return type has no optional part for that case. An empty list is a real answer when the question was "which ones". Check only for states that are expected in normal use; never pre-check whether an operation will succeed, run it and let it throw. Tell absence from failure by exit code, error type, or a separate check, never by matching a tool's output text. When the current code cannot tell the two apart, the After shows how it does (an exit code, an existence check before the call, the error type).
+2. **Failure is never absence.**
+   - A command that failed, a parse that threw, a request that errored, or a caught exception is a failure and throws. Returning the same value for "nothing there" and "could not find out" is a finding.
+   - A function asked for one thing returns it or throws its own exception. This holds when the thing is absent, and even when the underlying tool or API reports success without it. The return type has no `null` and no optional part for that case.
+   - Swapping `null` for another form of the same absence (an optional field, an empty object, an empty string) is not a fix.
+   - An empty list is a real answer when the question was "which ones".
+   - When absence is expected in normal use, the caller asks first. If no check exists, the After adds one small function for it, and every caller that needs the answer uses it. A caller that does not expect absence just calls and lets it throw.
+   - The check asks whatever owns the resource through its public interface, never its internal files or layout. It answers "no" only when absence is confirmed, and throws when it cannot find out.
+   - Never pre-check whether an operation will succeed; run it and let it throw.
+   - Tell absence from failure by exit code, error type, or a separate check, never by matching a tool's output text.
 3. **One mapping, at the edge.** Exactly one place per flow turns exceptions into the user-facing contract, and it is the edge. A second mapping deeper in is a finding. So is an edge that cannot map a failure because a layer beneath already turned it into a value.
 4. **Nothing in between touches the exception.** Interior layers let exceptions propagate. Findings: a `catch` that wraps and rethrows; a `catch` that only rewrites the message; a `catch` that logs and continues; an empty `catch`; a `catch` that returns a default. A `catch` stays only when it does real recovery the closing issue asks for (a retry, a fallback the product requires) or releases a resource and rethrows the same error.
-5. **Each layer throws its own plain exceptions.** An exception is named for what went wrong in the terms of the layer that throws it. It keeps the core Node.js `Error` format: a presentable `message`, and no extra fields unless something reads them or the message would otherwise contain serialized data. Serialized data in a message (`JSON.stringify(...)`, a raw response body, a dumped object) goes into a field, and the message stays a readable sentence. How a failure is mapped to the outside (statuses, exit codes, output format) belongs to the edge, so code beneath the edge never throws a presentation-layer exception, directly or through a helper. Failures that are handled differently get different types, as granular as the handling needs and no further. Handlers and tests tell failures apart by type, never by matching the message; where only the message tells two failures apart, add a type. An exception is declared in the file that throws it, not in a shared file that collects errors. When a module is consumed by others who are expected to handle its exceptions, its public entry point (an `index`) re-exports them; the declaration stays where it is thrown. Findings: a presentation exception thrown beneath the edge; a bare `Error` where the layer should name the failure; deep error-class hierarchies; generic wrapper errors; extra fields nothing needs; serialized data inside a message; a handler or test that matches on an error message; one type covering failures that are handled differently; an `errors.ts`-style file that collects exceptions thrown elsewhere.
-6. **Check once, at the edge.** Untrusted input (user input, request bodies, operator-supplied files, content with no contract) is checked exactly once, where it enters, producing the tight type. Every later `if (!x) throw`, `typeof`, or coercion on that value is a finding pointing back to the edge. A check missing at the edge and present deeper is one finding: move it.
-7. **Trusted data is not checked.** A documented third-party API response, a provider's documented payload, output of a tool or service this repo controls, generated client types, and DB rows from a known schema get a tight static type and no runtime check at any level. `isRecord`, `typeof`, and "missing field" failures on them are findings.
+5. **Each layer throws its own plain exceptions.** An exception is named for what went wrong in the terms of the layer that throws it. It keeps the core Node.js `Error` format: a presentable `message`, and no extra fields unless something reads them or the message would otherwise contain serialized data. Serialized data in a message (`JSON.stringify(...)`, a raw response body, a tool's raw output or argument list, a dumped object) goes into a field, and the message stays a readable sentence. How a failure is mapped to the outside (statuses, exit codes, output format) belongs to the edge, so code beneath the edge never throws a presentation-layer exception, directly or through a helper. Failures that are handled differently get different types, as granular as the handling needs and no further. Handlers and tests tell failures apart by type, never by matching the message; where only the message tells two failures apart, add a type. An exception is declared in the file that throws it, not in a shared file that collects errors. When a module is consumed by others who are expected to handle its exceptions, its public entry point (an `index`) re-exports them; the declaration stays where it is thrown. Findings: a presentation exception thrown beneath the edge; a bare `Error` where the layer should name the failure; deep error-class hierarchies; generic wrapper errors; extra fields nothing needs; serialized data inside a message; a handler or test that matches on an error message; one type covering failures that are handled differently; an `errors.ts`-style file that collects exceptions thrown elsewhere.
+6. **Check once, at the edge.** Untrusted input (user input, request bodies, operator-supplied files, content with no contract) is checked exactly once, where it enters, producing the tight type. Every later `if (!x) throw`, `typeof`, or coercion on that value is a finding pointing back to the edge. A check missing at the edge and present deeper is one finding: move it. The check runs before any side effect the issue says it guards; a required check that is missing, or runs after that side effect, is a finding. When the edge spans two processes, the outer one checking before the side effect and the inner one parsing the value it uses is not a double check.
+7. **Trusted data is not checked.** A documented third-party API response, a provider's documented payload, output of a tool or service this repo controls, generated client types, and DB rows from a known schema get a tight static type and no runtime check at any level. `isRecord`, `typeof`, and "missing field" failures on them are findings. A part the contract documents as optional is different: its absence is a real case, the type says so, and the function that reads the payload settles it under rule 2.
 8. **No silent defaults.** `?? fallback`, `|| fallback`, and a default written in a `catch` that hide a missing or invalid value are findings, unless the default is a documented product behavior.
 
 ## Examples
@@ -172,7 +181,8 @@ Tighten errors:
 - [ ] 1. Identify PR
 - [ ] 2. Diff → edges, failure sites, paths
 - [ ] 3. Subagent designs the error flow
-- [ ] 4. Submit REQUEST_CHANGES review
+- [ ] 4. Check ledger and every After
+- [ ] 5. Submit REQUEST_CHANGES review
 ```
 
 ### 1. Identify PR
@@ -196,6 +206,7 @@ Then read the issue the PR closes (`gh issue view`) and record:
 
 - **Trust class** of each value the code checks: untrusted, trusted contract, or internal. The issue decides, not the diff. Defensive checks in the diff are the code under review, not evidence that a value is untrusted.
 - **Absence** the issue names as a real state (a first run with no state, an optional resource), and **recovery** it requires (a retry, a fallback, "keep going when X fails").
+- **Required checks**: every check the issue demands, and the side effect it must come before. Compare each with the PR head. One that is missing or runs too late is a failure site, anchored at the touched line where the side effect or the late check happens.
 - **Deferred work**: validation or error handling the issue postpones to a later ticket.
 
 If the issue does not say whether a value is trusted, or whether a case is absence or failure, and the answer changes a finding, stop and ask the user before launching the subagent. Do not guess, and do not let the subagent decide.
@@ -204,9 +215,14 @@ If the issue does not say whether a value is trusted, or whether a case is absen
 
 Launch one subagent (Task tool, `generalPurpose`). Do not design the proposals in the parent.
 
-Prompt must include: the repo's full path, PR number, head branch and commit, how to read the PR head without checking it out, the collected edges, failure sites, and paths, the issue's trust classes, named absences, required recovery, and deferred work, the full **Rules** and **Examples** sections verbatim, and: read the real code and every caller before proposing; findings only on code the PR adds or modifies; a proposal that builds deferred work or removes recovery the issue requires is not a finding; do not edit files.
+Prompt must include: the repo's full path, PR number, head branch and commit, how to read the PR head without checking it out, the collected edges, failure sites, and paths, the issue's trust classes, named absences, required recovery, required checks, and deferred work, the full **Rules** and **Examples** sections verbatim, and: read the real code and every caller before proposing; findings only on code the PR adds or modifies; a proposal that builds deferred work or removes recovery the issue requires is not a finding; do not edit files.
 
-The subagent ends with `DONE` followed by one block per finding:
+The subagent ends with `DONE`, then a ledger with one line per collected failure site, then one block per finding:
+
+```
+## Ledger
+- <file>:<line> — finding <n> | cleared: <the rule or issue text that allows it>
+```
 
 ```
 ## Finding
@@ -220,9 +236,20 @@ The subagent ends with `DONE` followed by one block per finding:
 
 Several sites that break one rule on one path are one finding, anchored at the site where the failure starts. Every finding is must-fix. If a proposal is not worth requiring, it is not a finding.
 
-If the subagent returns no findings, post nothing and end.
+### 4. Check before posting
 
-### 4. Submit the review
+The parent checks the subagent's answer. It does not fix proposals itself.
+
+- **Every site is accounted for.** Each failure site and required check from step 2 is in the ledger, as a finding or cleared with a reason that holds. "Out of scope" or "unchanged" is not a reason for code the PR adds or modifies.
+- **Every After passes every rule.** Read each After line by line against rules 1–8, including lines copied unchanged from the Before. A copied line that breaks a rule is fixed in that After or has its own finding. An After shows only the lines that matter; it does not paste a whole function to change one line.
+- **Every After compiles.** Apply all the Afters together to a copy of the PR head in a temporary directory outside the repo, and run the project's own type checker or compiler there. Do not run the PR's scripts or install hooks. If that is not possible, check the types by reading them: a removed `typeof` or guard may have been narrowing a union.
+- **Afters agree with each other.** They use the same types, exceptions, and check functions for the same thing.
+
+Send every problem back to the same subagent and check again. If a problem remains after two rounds, stop and tell the user which finding and why; do not post.
+
+If no findings remain, post nothing and end.
+
+### 5. Submit the review
 
 One review, event `REQUEST_CHANGES`, with one inline comment per finding and a summary body, via the REST reviews API:
 
@@ -253,4 +280,4 @@ gh api repos/OWNER/REPO/pulls/N/reviews --input review.json
 
 ## Output
 
-The REQUEST_CHANGES review is the only output. Do not write a summary, report, or commentary to the chat; end after the GitHub post succeeds. The only chat messages allowed: errors that block posting, and the step-2 question when trust or absence is unclear.
+The REQUEST_CHANGES review is the only output. Do not write a summary, report, or commentary to the chat; end after the GitHub post succeeds. The only chat messages allowed: errors that block posting, a finding that still fails step 4, and the step-2 question when trust or absence is unclear.
